@@ -1,6 +1,6 @@
 # Working on UltraViolet
 
-This repository is the native VioletOS app `ultraviolet`. Keep that ID stable so an upgrade finds the existing roll. Use the [README](README.md) commands from the Windows development workspace. The ARM64 build uses the SDK pinned in `tools/prepare.py`. Change app code here and leave the cached OS checkout alone.
+This repository is the native VioletOS app `ultraviolet`. Keep that ID stable so an upgrade finds the existing roll. Follow the [build and testing guide](docs/testing.md). The ARM64 build uses the SDK pinned in `tools/prepare.py`. Change app code here and leave the cached OS checkout alone.
 
 ## Code map
 
@@ -17,8 +17,8 @@ This repository is the native VioletOS app `ultraviolet`. Keep that ID stable so
 
 ## Before handing off
 
-Run the Rust and Python tests, build the ARM64 executable and exercise the changed path in the emulator. After dependency changes, review licenses, regenerate `THIRD_PARTY.txt` with `python apps/ultraviolet/tools/notices.py` and run the same command with `--check`.
+Run the Rust and Python tests, build the ARM64 executable and exercise the changed path in the emulator. After dependency changes, review licenses, regenerate `THIRD_PARTY.txt` with `python tools/notices.py` from the app root and run the same command with `--check`.
 
 For a camera or editor change, verify Both, Film and Unprocessed, compare the original bytes after saving a copy, and reopen a custom film after restarting. For a UI change, inspect the 720 × 1600 capture with the system status bar visible. Distinguish emulator observations from physical phone tests.
 
-Keep this repository private. Never commit photos, captures, emulator state, SDK copies, executables or local credentials. Use synthetic frames or test images in a disposable profile for destructive checks.
+This repository is public. Keep personal photos, raw captures, emulator state, SDK copies, executables, local paths and credentials out of Git. Use synthetic frames or licensed sample images in a disposable profile. Only include reviewed documentation media in `docs/media/` and credit the source. Publish the checked ARM64 executable through GitHub Releases.

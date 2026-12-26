@@ -1,13 +1,17 @@
 """Run from the repository with python -m unittest discover -s tools -v."""
-from contextlib import contextmanager
+from contextlib import contextmanager, redirect_stdout
+import hashlib
+import io
 import json
 from pathlib import Path
 import struct
 import tempfile
 import unittest
 from unittest.mock import patch
+from zipfile import ZipFile
 
 import build
+import release
 from export import export
 
 
@@ -68,6 +72,31 @@ class ExportTests(unittest.TestCase):
 
 
 class PackageTests(unittest.TestCase):
+    def test_store_files_have_relative_names_and_match_checksums(self):
+        with workspace() as folder, redirect_stdout(io.StringIO()):
+            folder.mkdir()
+            app = folder / build.STORE_ASSET
+            app.write_bytes(b"\x7fELF\x02\x01".ljust(16, b"\0") + struct.pack("<HH", 3, 183)
+                            + build.manifest())
+            license_file = folder / "local-name.txt"
+            license_file.write_bytes(b"sample license")
+            files = {"LICENSE": license_file}
+            release.stage(folder, files)
+            sums = (folder / "SHA256SUMS").read_text().splitlines()
+            self.assertEqual(len(sums), 2)
+            for line, name in zip(sums, [app.name, release.NOTICES]):
+                digest = hashlib.sha256((folder / name).read_bytes()).hexdigest()
+                self.assertEqual(line, f"{digest}  {name}")
+            with ZipFile(folder / release.NOTICES) as notices:
+                self.assertEqual(notices.namelist(), ["LICENSE"])
+                self.assertEqual(notices.read("LICENSE"), b"sample license")
+            license_file.write_bytes(b"")
+            with self.assertRaisesRegex(ValueError, "Empty notice"):
+                release.stage(folder, files)
+            app.write_bytes(b"truncated")
+            with self.assertRaises(ValueError):
+                release.stage(folder, files)
+
     def test_only_camera_and_audio_output_with_exact_trailer(self):
         vmf = build.manifest()
         self.assertEqual(vmf[-4:], b"VMF1")

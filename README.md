@@ -1,87 +1,63 @@
-# UltraViolet
+# <img src="docs/media/iris.svg" width="40" height="40" alt="" align="middle"> UltraViolet
 
-A film camera for VioletOS. Load a roll, tune it in the viewfinder and keep an unprocessed JPEG alongside the developed frame if you like.
+UltraViolet is a modern, retro-inspired camera for [VioletOS](https://github.com/Immortal-Protocols/VioletOS). Pick a film preset, make your own roll or keep the scene as you saw it. One press of the shutter can save both the film shot and an unprocessed JPEG.
 
-**Tested on Windows with the ARM64 VioletOS emulator.** The emulator supplies a synthetic camera image. Real photos in the editor tests came from the library. Handset color, capture speed, lens switching and haptics still need a physical phone.
+[![UltraViolet’s viewfinder, film shelf and Heat controls on three Moto G Play 2024 mockups.](docs/media/camera.png)](docs/media/camera.png)
 
-## Take a photo
+> **A note from the developer**
+>
+> I’m still waiting for my Violet Phone. I’ve tested UltraViolet in the ARM64 VioletOS emulator on Windows, and I’ll test it on the phone as soon as it arrives. If you have one, I’d love for you to try it and [tell me how it went](https://github.com/JSuttHoops/UltraViolet/issues/new). I’m especially curious about shutter timing, color and switching cameras.
 
-On your first launch, swipe through the canisters and choose what to save. **Film** is selected by default. Tap **Open camera** to save your choices. VioletOS then asks for camera access. If you already have a film or photos, the app opens the camera directly.
+## Install from Violet Store
 
-Tap the canister on the right to browse films, or swipe across the viewfinder to switch films. Hold the photo to compare it with the unprocessed version. The last photo on the left opens your library.
+1. Open **Store** on your Violet Phone and search for **UltraViolet**.
+2. Choose **UltraViolet by JSuttHoops** and tap **Get**. If it isn’t listed yet, choose **Add an app** and enter `github.com/JSuttHoops/UltraViolet`.
+3. Open UltraViolet, swipe to choose a film and tap **Open camera**. Allow camera access when VioletOS asks.
 
-The film shelf and studio show tips on your first visit. To see them again, open **Settings → Field guide → Replay introduction**. Tap Back to leave your choices unchanged.
+The [latest release](https://github.com/JSuttHoops/UltraViolet/releases/latest) includes the ARM64 app, checksums and license notices. UltraViolet [uses the camera and audio output](manifest.txt) for photos and sound effects. It requests no network or microphone access.
 
-| Mode | What gets saved |
+## From the first roll to the first shot
+
+<p align="center">
+  <a href="docs/media/choose.gif"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/media/choose.png"><img src="docs/media/choose.gif" width="32%" alt="Swipe from Solstice 200 to Velvet 400, choose Both and open the camera."></picture></a>
+  <a href="docs/media/design.gif"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/media/design.png"><img src="docs/media/design.gif" width="32%" alt="Change the paper, ink and decoration on a custom canister, then save the film."></picture></a>
+  <a href="docs/media/compare.gif"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/media/compare.png"><img src="docs/media/compare.gif" width="32%" alt="Take a photo in Both mode, open the library and switch between the monochrome and unprocessed versions."></picture></a>
+</p>
+
+Tap the canister on the right to browse films, or swipe across the viewfinder to switch rolls. Hold the image to preview the scene without the film. The thumbnail on the left opens your library.
+
+| Mode | What you keep |
 | --- | --- |
-| Both | Two JPEGs from the same frame, grouped together in the library |
-| Film | One JPEG with the selected film applied |
-| Unprocessed | One JPEG without the film, added grain, creative exposure adjustments or effects |
+| **Both** | Two JPEGs from the same frame, grouped in the library |
+| **Film** (default) | One JPEG with the selected film applied |
+| **Unprocessed** | One JPEG with no added exposure adjustment, grain or film effects |
 
-**Unprocessed** still converts the sensor data to color and saves a JPEG. The app does not save RAW files. In Both mode, the camera encodes each version directly from the same frame.
+**Unprocessed** still uses color conversion and JPEG compression. UltraViolet doesn’t save RAW files. In **Both**, each version comes directly from the same camera frame.
 
-UltraViolet compresses photos automatically. Tap **Settings → JPEG quality** to cycle through **High (94)**, **Very high (98)** and **Compact (88)**. These are quality settings. File size depends on the scene and film. Changing quality leaves the pixel dimensions alone.
-
-Pinch the finder for 1× to 4× digital zoom, or tap **1×** for steps. Zoom crops pixels. At 2×, a 480 × 640 emulator frame saves at 240 × 320. Use **Full** at 1× to keep the whole frame. Tap the viewfinder to adjust exposure in Film or Both.
-
-The shutter sinks as you press it. Release to take a photo. You’ll hear one click, even when Both saves two files. With the timer on, the click comes at the end of the countdown. Tap the shutter again during the countdown to cancel.
-
-In **Settings**, you can turn **Camera sounds**, **Haptics** and **Animations** on or off independently. VioletOS controls playback volume. Its reduced motion setting also turns off the shutter movement and tab transitions.
+Pinch to zoom from 1× to 4× or tap **1×** to step through the zoom levels. Digital zoom crops pixels. Choose **Full** at **1×** for the whole frame. In Film or Both, tap the viewfinder to adjust exposure.
 
 ## Make a film
 
-Open **Film shelf → + Create** for a randomized starting point, or choose **Customize** on an existing roll. Tap the small gallery button to use a library image as a reference. For pairs, the studio starts with the unprocessed version.
+Start with one of eight classic films or seven specialty rolls. On the film shelf, tap **Customize** to change the current roll or **+ Create** for a randomized starting point.
 
-1. Adjust light, color and texture. Lock any sliders you want to keep before tapping **Remix film**. Undo and redo work one gesture at a time.
-2. In **Looks**, choose one effect. **Mix** blends it with your base film. **Remix look** changes only that effect. Choose **Original** to remove it.
-3. Tap **Next**. Pick the paper, ink and decoration, tap the name and save. Your roll appears under **My films**. You can edit it later or save a variant.
+1. **Adjust the image.** Set the light, color and texture. Lock the sliders you like, then tap **Remix film** to try another combination. Use the gallery button to preview it on a photo you already know.
+2. **Try a look.** Choose Heat, Infrared, Black & White, Warp, Retro, Duotone or Prism. Each has its own controls. Use **Mix** to blend the effect or **Original** to remove it. Heat and Infrared simulate the look with visible light.
+3. **Design the canister.** Tap **Next**, choose the paper, ink and decoration, then name your roll. Find it under **My films** the next time you shoot.
 
-The shelf has eight classic films and seven specialty rolls. Each specialty has its own controls in addition to Mix.
+## Keep the original
 
-| Look | Controls |
-| --- | --- |
-| Heat | Five color palettes, heat offset and bands |
-| Infrared | Foliage, sky and blush |
-| Black & White | Six lens filters, depth and tone |
-| Warp | Bend, twist and radius |
-| Retro | Glow, color bleed and scan lines |
-| Duotone | Shadow hue, light hue and balance |
-| Prism | Channel split, angle and falloff |
+Open a pair to compare versions. **Edit photo** gives you the film controls plus crop, rotate and flip. **Save copy** leaves the original alone. **Save as film** keeps the recipe for another day.
 
-Heat maps visible brightness to color. Infrared simulates false-color film. Neither measures temperature or captures invisible wavelengths.
+Photos and films stay in UltraViolet’s local storage. **Trash** keeps both versions of a pair until you restore or permanently erase them. **Back up your photos before uninstalling.** Removing the app also removes its data.
 
-## Library
+In **Settings**, choose a Graphite or Pearl body, turn on the grid or self-timer, or change **JPEG quality**. High (94) is the default. Very high (98) and Compact (88) change compression without resizing the photo. You can switch sounds, haptics and animations on or off separately. To see the tour again, open **Field guide → Replay introduction**.
 
-Swipe between photos, pinch to inspect a detail or hold a pair to compare versions. **Edit photo** opens the same film controls plus crop, rotate and flip. **Save copy** preserves the source. **Save as film** keeps the recipe for another shot.
+## Contribute
 
-Favorites and Pairs are filters. Trash keeps both versions until you restore or permanently delete the entry. Photos and recipes stay in the app’s local storage. UltraViolet uses the camera and audio output. It has no microphone or network access. Back up your files before uninstalling.
+See the [build and test guide](docs/testing.md) and [contribution guidelines](CONTRIBUTING.md). We welcome contributions to [VioletOS](https://github.com/Immortal-Protocols/VioletOS) too. Improvements to camera drivers, frame delivery and the emulator help every camera app on the platform.
 
-## Build and test
+## License and images
 
-Use a Windows development workspace with Git, Python 3.12 or later, a recent stable Rust toolchain and the VioletOS emulator CLI. Clone this repository as `apps/ultraviolet` and run these commands from the workspace root.
+[MIT](LICENSE) © 2026 JSuttHoops and UltraViolet contributors. [Third-party notices](THIRD_PARTY.txt) cover the SDK, fonts and dependencies.
 
-```powershell
-rustup target add aarch64-unknown-linux-musl
-python apps/ultraviolet/tools/prepare.py
-cargo test --locked --manifest-path apps/ultraviolet/Cargo.toml
-python -m unittest discover -s apps/ultraviolet/tools -v
-python apps/ultraviolet/tools/build.py
-```
-
-Preparation fetches the [pinned VioletOS SDK](https://github.com/Immortal-Protocols/VioletOS/tree/f463ad0a553aa2a6525db57d155348500a086d3d) and installs Zig 0.14.1 under the app’s ignored `build/` directory. To reuse a local Git checkout containing that revision, set `VIOLETOS_SRC` to its path first. The checked executable is `apps/ultraviolet/build/release/ultraviolet-aarch64.elf`.
-
-```powershell
-.\violet.cmd emulator start
-.\violet.cmd app dev ultraviolet
-.\violet.cmd app test ultraviolet
-```
-
-On a fresh profile, tap **Open camera**. Approve the emulator camera prompt when it appears, including after a test install. The smoke test opens Settings, previews the introduction, cancels it and visits the film shelf without taking a photo.
-
-To copy visible JPEGs from the local emulator, choose a **new** output folder. This includes both halves of a pair and skips Trash. The helper leaves the guest files alone. For compatibility with earlier versions, Unprocessed still uses `Clean` in the catalog and `.clean.jpg` for the second file in a pair.
-
-```powershell
-python apps/ultraviolet/tools/export.py captures/ultraviolet-roll
-```
-
-[Development notes](AGENTS.md) · [Third-party notices](THIRD_PARTY.txt)
+The Rust app rendered the screenshots and GIFs using sample photos. The Moto G Play (2024) frames and status bars are illustrative. The [street by Ralawin60](https://commons.wikimedia.org/wiki/File:Narrow_Urban_Street_with_Mediterranean_Architecture.jpg) and [Amalfi coast by Jan Tielens](https://commons.wikimedia.org/wiki/File:Amalfi_Coast,_Amalfi,_Italy_(Unsplash_a2-FEzCN84Q).jpg) are [CC0](https://creativecommons.org/publicdomain/zero/1.0/). UltraViolet cropped and applied film effects to the examples.
