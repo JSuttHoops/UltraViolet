@@ -2,6 +2,12 @@
 
 For a phone install, [use Violet Store](../README.md#install-from-violet-store). These steps are for contributors.
 
+## Verified on the emulator
+
+We installed [v0.1.0](https://github.com/JSuttHoops/UltraViolet/releases/tag/v0.1.0) through **Store → Search → Get** in a fresh ARM64 VioletOS profile on Windows. The Store receipt matched the release tag, commit, SHA-256 and 1,627,170-byte download. A clean Windows checkout produced the same executable and notices archive.
+
+The app requested camera access after **Open camera**. In **Both** mode it saved a pair from the emulator’s synthetic frame. The album index and both 480 × 640 JPEGs were byte-for-byte identical after a full emulator restart. Handset testing is still pending.
+
 ## Standalone checkout
 
 Use Windows with Git, Python 3.12 or newer, pip and a recent stable Rust toolchain (1.89 or newer). Use the MSVC host toolchain with the Visual Studio C++ build tools. From this repository’s root, prepare the SDK before running Cargo.

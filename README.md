@@ -14,7 +14,9 @@ UltraViolet is a modern, retro-inspired camera for [VioletOS](https://github.com
 2. Choose **UltraViolet by JSuttHoops** and tap **Get**. If it isn’t listed yet, choose **Add an app** and enter `github.com/JSuttHoops/UltraViolet`.
 3. Open UltraViolet, swipe to choose a film and tap **Open camera**. Allow camera access when VioletOS asks.
 
-The [latest release](https://github.com/JSuttHoops/UltraViolet/releases/latest) includes the ARM64 app, checksums and license notices. UltraViolet [uses the camera and audio output](manifest.txt) for photos and sound effects. It requests no network or microphone access.
+**Permissions.** Store may display “It uses nothing of the phone.” UltraViolet [uses the camera and audio output](manifest.txt) for photos and sound effects. It requests no network or microphone access.
+
+The [latest release](https://github.com/JSuttHoops/UltraViolet/releases/latest) includes the ARM64 app, checksums and license notices. After you open UltraViolet, its dotted iris appears on Home and in Store if you have a free custom icon slot. It keeps any icon you’ve drawn.
 
 ## From the first roll to the first shot
 
