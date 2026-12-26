@@ -8,6 +8,7 @@ This repository is the native VioletOS app `ultraviolet`. Keep that ID stable so
 - `src/app/intro.rs` and `src/ui/intro.rs` handle the first launch and film tips. Keep existing installs on the camera and defer camera access until **Open camera** on a new install.
 - `tools/foley.rs` renders the short sounds at build time. The device sends the selected cue to the system audio output and uses the VioletOS haptics API.
 - `src/draw/rail.rs` moves the selected tab. `src/ui/transition.rs` reuses the displayed frame during switches and capture. Keep touch targets fixed and honor reduced motion. Run `tests/motion.rs` to compare partial updates with full redraws.
+- `src/draw/typeface.rs` renders the pinned SDK fonts on demand. Release the glyph cache on suspension and low memory. For changes to fonts or the ARM64 allocator, measure how long it takes to open the camera, switch films and open a JPEG in the emulator.
 - `src/sensor.rs` handles camera packets. `src/image.rs` owns framing and JPEG conversion. Keep creative processing out of both.
 - `src/film.rs` and `src/effects.rs` develop a frame. A recipe contains data and one optional effect. Preserve existing codes and supply compatible defaults for new fields.
 - `src/studio.rs`, `src/control.rs` and `src/ui/scale.rs` share the slider ranges, touch mapping and drawing. Use the same recipe in previews and exports.

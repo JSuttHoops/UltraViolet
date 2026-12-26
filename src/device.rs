@@ -24,6 +24,12 @@ use violet::{
     Fonts, Screen,
 };
 
+// Reuse small allocations for font outlines, JPEG rows and preview buffers
+// within the app. The standard musl heap is costly on the VioletOS runtime.
+#[cfg(target_env = "musl")]
+#[global_allocator]
+static HEAP: dlmalloc::GlobalDlmalloc = dlmalloc::GlobalDlmalloc;
+
 struct Entry {
     keyboard: Keyboard,
     fonts: Fonts,

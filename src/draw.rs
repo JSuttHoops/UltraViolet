@@ -2,11 +2,10 @@
 //! 720 x 1600 pixels, colors are straight-alpha ARGB. Nothing is sent to
 //! the encoder from this surface.
 use crate::{app::Action, image::Photo};
-use std::collections::HashMap;
-include!(concat!(env!("OUT_DIR"), "/pages.rs"));
-const GLYPHS: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/glyphs.bin"));
 mod rail;
+mod typeface;
 pub(crate) use rail::GLIDE_MS;
+use typeface::Fonts;
 pub type Color = u32;
 pub const W: i32 = 720;
 pub const H: i32 = 1600;
@@ -93,80 +92,10 @@ pub enum Face {
     Stamp,
 }
 pub use Face::{Mono, Sans, Stamp, Strong};
-struct Metrics {
-    width: usize,
-    height: usize,
-    xmin: i32,
-    ymin: i32,
-    advance_width: f32,
-}
-struct Glyph {
-    m: Metrics,
-    coverage: Vec<u8>,
-}
-struct Type {
-    // The moving canisters request intermediate sizes. Several sizes can
-    // share one raster page, so decompress each page only once.
-    sizes: HashMap<(u8, i32), usize>,
-    pages: Vec<Option<HashMap<char, Glyph>>>,
-}
-impl Type {
-    fn new() -> Self {
-        Self {
-            sizes: HashMap::new(),
-            pages: (0..PAGES.len()).map(|_| None).collect(),
-        }
-    }
-    fn get(&mut self, face: Face, size: i32, ch: char) -> &Glyph {
-        let family = match face {
-            Sans => 0,
-            Strong => 1,
-            _ => 2,
-        };
-        let id = *self.sizes.entry((family, size)).or_insert_with(|| {
-            PAGES
-                .iter()
-                .enumerate()
-                .filter(|(_, (f, ..))| *f == family)
-                .min_by_key(|(_, (_, s, _, _))| (s - size).abs())
-                .unwrap()
-                .0
-        });
-        let page = self.pages[id].get_or_insert_with(|| {
-            let (_, _, start, end) = PAGES[id];
-            let bytes =
-                miniz_oxide::inflate::decompress_to_vec_with_limit(&GLYPHS[start..end], 1 << 20)
-                    .expect("font page");
-            let mut sheet = HashMap::with_capacity(230);
-            let mut b = &bytes[..];
-            while !b.is_empty() {
-                let c = char::from_u32(u32::from_le_bytes(b[..4].try_into().unwrap())).unwrap();
-                let m = Metrics {
-                    width: b[4] as usize,
-                    height: b[5] as usize,
-                    xmin: b[6] as i8 as i32,
-                    ymin: b[7] as i8 as i32,
-                    advance_width: f32::from_le_bytes(b[8..12].try_into().unwrap()),
-                };
-                let len = 12 + m.width * m.height;
-                sheet.insert(
-                    c,
-                    Glyph {
-                        m,
-                        coverage: b[12..len].to_vec(),
-                    },
-                );
-                b = &b[len..];
-            }
-            sheet
-        });
-        page.get(&ch).unwrap_or_else(|| &page[&'?'])
-    }
-}
 pub struct Draw {
     pub px: Vec<Color>,
     pub clip: R,
-    fonts: Type,
+    fonts: Fonts,
     pub hits: Vec<(R, Action)>,
     pub(crate) rails: rail::Rails,
 }
@@ -180,7 +109,7 @@ impl Draw {
         Self {
             px: vec![BG; (W * H) as usize],
             clip: SCREEN,
-            fonts: Type::new(),
+            fonts: Fonts::default(),
             hits: Vec::new(),
             rails: rail::Rails::default(),
         }
@@ -201,9 +130,7 @@ impl Draw {
     }
     pub fn trim(&mut self) {
         self.rails = rail::Rails::default();
-        for page in &mut self.fonts.pages {
-            *page = None;
-        }
+        self.fonts = Fonts::default();
     }
     pub fn dot(&mut self, x: i32, y: i32, c: Color) {
         if self.clip.contains(x, y) {

@@ -38,9 +38,9 @@ def contents():
             selected = ["LICENSE-MIT", "LICENSE-UNICODE"]
         elif name in ("chrono", "untrusted", "libm"):
             selected = ["LICENSE.txt"]
-        elif name in ("miniz_oxide", "foldhash", "core_maths"):
+        elif name in ("foldhash", "core_maths"):
             selected = ["LICENSE"]
-        elif "MIT" in license_id.split() or name == "jpeg-encoder":
+        elif "MIT" in license_id.split() or name in ("jpeg-encoder", "dlmalloc"):
             selected = ["LICENSE-MIT"]
         else:
             raise RuntimeError(f"Review {name} for {license_id}")

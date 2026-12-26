@@ -6,12 +6,8 @@ rust-version = "1.89"
 publish = false
 description = "A pocket film camera and photo library for VioletOS"
 
-[build-dependencies]
-fontdue = "0.9"
-miniz_oxide = "0.8"
-
 [dependencies]
-miniz_oxide = "0.8"
+fontdue = "0.9"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 jpeg-encoder = { version = "0.6", default-features = false, features = ["std"] }
@@ -22,10 +18,13 @@ chrono = { version = "0.4", default-features = false, features = ["std"] }
 libc = "0.2"
 violet = { path = "build/sdk/apps/lib/violet", default-features = false, features = ["image-fonts"] }
 
+[target.aarch64-unknown-linux-musl.dependencies]
+dlmalloc = { version = "0.2.14", features = ["global"] }
+
 [profile.release]
 panic = "abort"
 strip = true
-lto = "thin"
+lto = "fat"
 codegen-units = 1
 opt-level = 3
 
