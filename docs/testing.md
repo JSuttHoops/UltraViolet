@@ -18,7 +18,7 @@ python tools/build.py
 
 Preparation downloads the [pinned VioletOS SDK](https://github.com/Immortal-Protocols/VioletOS/tree/f463ad0a553aa2a6525db57d155348500a086d3d) and Zig 0.14.1 into the ignored `build/` directory. To reuse a local Git checkout containing that revision, set `VIOLETOS_SRC` before running the script. The build checks the ARM64 executable, size and permission trailer. The installable file is `build/release/ultraviolet-aarch64.elf`.
 
-For a desktop preview, run `cargo run --locked --release -- build/preview sample.jpg` with a sample JPEG you can share. The desktop target renders the actual controls to PPM files. It uses the sample as camera input. Only the ARM64 target opens a VioletOS camera.
+For a desktop preview, put a sample JPEG you can share at `build/sample.jpg` and run `cargo run --locked --release -- build/preview build/sample.jpg`. The desktop target renders the actual controls to PPM files. It uses the sample as camera input. Only the ARM64 target opens a VioletOS camera.
 
 ## Try the camera
 

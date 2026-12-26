@@ -8,3 +8,11 @@ __pycache__/
 /photos/
 .violet/
 .DS_Store
+.env
+.env.*
+*.jpg
+*.jpeg
+*.ppm
+*.mp4
+*.pdb
+*.exe
