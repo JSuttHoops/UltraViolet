@@ -3,9 +3,14 @@
 //! software floating point on the device. The phone build carries no TTFs.
 use fontdue::{Font, FontSettings};
 use std::{env, fs, path::PathBuf};
+#[path = "tools/foley.rs"]
+mod foley;
+
 fn main() {
+    println!("cargo:rerun-if-changed=tools/foley.rs");
     println!("cargo:rerun-if-changed=build.rs");
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
+    foley::render(&out);
     let mut atlas = vec![];
     let mut index = String::from("pub const PAGES: &[(u8,i32,usize,usize)]=&[\n");
     for (face, name) in ["Inter-Regular", "Inter-Medium", "GeistMono-Regular"]

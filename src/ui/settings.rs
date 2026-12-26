@@ -21,17 +21,10 @@ fn row(d: &mut Draw, a: &App, y: i32, action: A, label: &str, detail: Detail<'_>
     d.label(60, m, label, Sans, 28, FG);
     match detail {
         Switch(v) => {
-            d.round(
-                R::mid(606, m, 93, 53),
-                27,
-                if v { LILAC } else { 0xff515056 },
-            );
-            d.circle(
-                if v { 626 } else { 586 },
-                m,
-                22,
-                if v { INK } else { WHITE },
-            );
+            let thumb = d.rails.follow(R::mid(if v { 626 } else { 586 }, m, 44, 44));
+            let on = (thumb.cx() - 586) as f32 / 40.;
+            d.round(R::mid(606, m, 93, 53), 27, lerp(0xff515056, LILAC, on));
+            d.circle(thumb.cx(), m, 22, lerp(WHITE, INK, on));
         }
         Text(value) => {
             d.right(607, m, value, Strong, 26, LILAC);
@@ -56,7 +49,11 @@ pub fn draw(d: &mut Draw, a: &App) {
         395,
         A::Quality,
         "JPEG quality",
-        Text(&format!("{}%", s.quality)),
+        Text(match s.quality {
+            88 => "Compact · 88",
+            98 => "Very high · 98",
+            _ => "High · 94",
+        }),
         false,
     );
     row(d, a, 498, A::Grid, "Grid", Switch(s.grid), false);
@@ -73,12 +70,12 @@ pub fn draw(d: &mut Draw, a: &App) {
         }),
         true,
     );
-    head(d, "FEEL", 777);
-    block(d, 816, 4);
+    head(d, "FEEL", 754);
+    block(d, 790, 5);
     row(
         d,
         a,
-        816,
+        790,
         A::Finish,
         "Body",
         Text(if s.finish == Finish::Pearl {
@@ -91,19 +88,28 @@ pub fn draw(d: &mut Draw, a: &App) {
     row(
         d,
         a,
-        919,
+        893,
         A::Texture,
         "Leather texture",
         Switch(s.texture),
         false,
     );
-    row(d, a, 1022, A::Haptics, "Haptics", Switch(s.haptics), false);
-    row(d, a, 1125, A::Motion, "Animations", Switch(s.motion), true);
-    block(d, 1296, 1);
-    row(d, a, 1296, A::Guide, "Field guide", Text(""), true);
+    row(d, a, 996, A::Haptics, "Haptics", Switch(s.haptics), false);
+    row(
+        d,
+        a,
+        1099,
+        A::Sounds,
+        "Camera sounds",
+        Switch(s.sounds),
+        false,
+    );
+    row(d, a, 1202, A::Motion, "Animations", Switch(s.motion), true);
+    block(d, 1341, 1);
+    row(d, a, 1341, A::Guide, "Field guide", Text(""), true);
     d.center(
         360,
-        1484,
+        1513,
         &format!("ULTRAVIOLET   /   {}", env!("CARGO_PKG_VERSION")),
         Mono,
         21,
@@ -116,32 +122,32 @@ pub fn guide(d: &mut Draw, a: &App) {
     let tips = [
         (
             I::Roll,
-            "Load a roll",
-            "Tap the cartridge to browse film.",
-            "Swipe the finder to change rolls.",
+            "Change film",
+            "Tap the canister to browse films.",
+            "Swipe the viewfinder to switch films.",
         ),
         (
             I::Pair,
-            "One shot or two",
-            "Film applies the roll. Both keeps a clean",
-            "copy. Clean skips creative processing.",
+            "Save one version or both",
+            "Unprocessed leaves film effects off.",
+            "Choose Both to save a film copy too.",
         ),
         (
             I::Sliders,
             "Frame and expose",
-            "Pinch to zoom. Tap 1× for steps.",
-            "Tap the picture for film exposure.",
+            "Pinch to zoom or tap 1× to zoom in.",
+            "Tap the viewfinder to adjust exposure.",
         ),
         (
             I::Dice,
             "Make your own film",
-            "Create a roll or customize a Look.",
-            "Lock a slider before you remix.",
+            "Tap + Create or customize a film.",
+            "Tap Next to design the canister.",
         ),
         (
             I::Gallery,
             "Your private library",
-            "Tap the window left of the shutter.",
+            "Tap the photo left of the shutter.",
             "Swipe between photos. Tap to expand.",
         ),
         (
@@ -152,13 +158,21 @@ pub fn guide(d: &mut Draw, a: &App) {
         ),
     ];
     for (i, (icon, title, first, second)) in tips.iter().enumerate() {
-        let y = 274 + i as i32 * 209;
+        let y = 257 + i as i32 * 189;
         d.icon(*icon, 72, y, 47, LILAC);
         d.label(130, y, title, Strong, 31, FG);
         d.label(130, y + 57, first, Sans, 26, MUTED);
         d.label(130, y + 96, second, Sans, 26, MUTED);
         if i + 1 < tips.len() {
-            d.fill(R(130, y + 153, 540, 1), RULE)
+            d.fill(R(130, y + 146, 540, 1), RULE)
         }
     }
+    button(
+        d,
+        a,
+        R::mid(360, 1460, 600, 104),
+        "Replay introduction",
+        A::Replay,
+        false,
+    );
 }

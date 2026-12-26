@@ -48,19 +48,7 @@ pub fn draw(d: &mut Draw, a: &App) {
     let hsv = design.hsv();
     let c = hsv.rgb();
     let y = 735;
-    d.round(R(35, y - 35, 334, 70), 35, PANEL);
-    for (i, (layer, title)) in [(Layer::Paper, "Paper"), (Layer::Ink, "Ink")]
-        .into_iter()
-        .enumerate()
-    {
-        let x = 120 + i as i32 * 164;
-        let on = layer == design.layer;
-        if on {
-            d.round(R::mid(x, y, 162, 60), 30, 0xff48444f)
-        }
-        d.center(x, y, title, Strong, 25, if on { FG } else { MUTED });
-        d.hit(R::mid(x, y, 164, 93), A::ColorLayer(layer))
-    }
+    layers(d, design.layer);
     if design.layer == Layer::Ink {
         let auto = film.art.ink.is_none();
         let r = R::mid(451, y, 112, 58);
@@ -81,7 +69,8 @@ pub fn draw(d: &mut Draw, a: &App) {
             if on { BG } else { 0x23ffffff },
         );
         if on {
-            d.outline(R::mid(x, 837, 68, 68), 34, 3, WHITE)
+            let ring = d.rails.follow(R::mid(x, 837, 68, 68));
+            d.outline(ring, 34, 3, WHITE)
         }
         d.hit(R::mid(x, 837, 82, 90), A::UseColor(p))
     }
@@ -129,4 +118,19 @@ pub fn draw(d: &mut Draw, a: &App) {
         A::SaveFilm,
         true,
     )
+}
+pub(super) fn layers(d: &mut Draw, active_layer: Layer) {
+    let y = 735;
+    d.round(R(35, y - 35, 334, 70), 35, PANEL);
+    let x = if active_layer == Layer::Ink { 284 } else { 120 };
+    let active = d.rails.follow(R::mid(x, y, 162, 60));
+    d.round(active, 30, 0xff48444f);
+    for (i, (layer, title)) in [(Layer::Paper, "Paper"), (Layer::Ink, "Ink")]
+        .into_iter()
+        .enumerate()
+    {
+        let x = 120 + i as i32 * 164;
+        d.center(x, y, title, Strong, 25, tab_color(active, x, MUTED, FG));
+        d.hit(R::mid(x, y, 164, 93), A::ColorLayer(layer))
+    }
 }

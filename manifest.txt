@@ -1,2 +1,2 @@
-caps: camera
-why: Use the viewfinder and save photos in your private library on this device.
+caps: camera audio-out
+why: Take photos and play quiet shutter and film sounds. Photos stay on this device.

@@ -97,6 +97,7 @@ fn neutral_mono_and_heat_have_predictable_outputs() {
 fn previewing_a_look_is_reversible_and_custom_print_survives_a_mix() {
     let dir = temp();
     let mut a = App::open(dir.0.clone());
+    a.act(A::Begin);
     let im = Arc::new(chart());
     a.feed(Frame::Rgb(im.clone()), im);
     a.act(A::Films);
@@ -165,6 +166,7 @@ fn all_effect_sliders_work_at_both_stops_in_the_actual_ui() {
     use ultraviolet::touch::Touch;
     let dir = temp();
     let mut a = App::open(dir.0.clone());
+    a.act(A::Begin);
     a.reduced = true;
     let im = Arc::new(chart());
     a.feed(Frame::Rgb(im.clone()), im);

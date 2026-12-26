@@ -66,7 +66,7 @@ impl App {
                     match result {
                         Ok(Ok(photo)) => self.receive_photo(id, kind, Arc::new(photo)),
                         _ => self.notify(match kind {
-                            Purpose::Edit => "Clean version unavailable",
+                            Purpose::Edit => "Unprocessed photo unavailable",
                             Purpose::Compare(_) => "Other version unavailable",
                             _ => "Photo unavailable",
                         }),

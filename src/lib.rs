@@ -8,6 +8,7 @@ pub mod icon;
 pub mod image;
 pub mod mark;
 pub mod sensor;
+pub mod sound;
 pub mod store;
 pub mod studio;
 pub mod touch;

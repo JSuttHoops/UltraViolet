@@ -3,7 +3,7 @@
 //! captured sensor frame. A pending file commit may finish independently.
 use std::{
     fs::{File, OpenOptions},
-    io::{self, Read},
+    io::{self, Read, Write},
     os::unix::fs::OpenOptionsExt,
     sync::{mpsc::RecvTimeoutError, Arc},
     time::{Duration, Instant},
@@ -278,6 +278,23 @@ fn launch_mark(a: &mut App) {
     }
 }
 
+fn feedback(a: &mut App) {
+    if let Some(pulse) = a.haptic.take() {
+        violet::haptic(pulse);
+    }
+    if let Some(cue) = a.sound.take() {
+        // Short stereo bursts, pre-rendered at the OS rate. Queue once and
+        // release the speaker. If unavailable or full, skip the sound.
+        if let Ok(mut output) = OpenOptions::new()
+            .write(true)
+            .custom_flags(libc::O_NONBLOCK)
+            .open("/dev/violet/audio")
+        {
+            let _ = output.write_all(cue.pcm());
+        }
+    }
+}
+
 pub fn run() -> io::Result<()> {
     let mut screen = Screen::open()?;
     let events = violet::events()?;
@@ -298,6 +315,7 @@ pub fn run() -> io::Result<()> {
     }
     screen.show_all(&canvas);
     let mut a = App::open(Store("/data".into()));
+    a.reduced = violet::faceplate::look::read().is("reduce", "on");
     let mut ui = Ui::new();
     let mut touch = Touch::default();
     let mut finder = Finder::default();
@@ -308,6 +326,7 @@ pub fn run() -> io::Result<()> {
     let mut first = true;
     let mut last_moving = false;
     let mut had_camera = false;
+    let mut prepare_intro = true;
     loop {
         let now = start.elapsed().as_millis() as u64;
         let mut interacted = false;
@@ -380,7 +399,7 @@ pub fn run() -> io::Result<()> {
                     continue;
                 }
             }
-            let before = (a.page(), a.dialog);
+            let before = (a.page(), a.dialog, a.intro.tip);
             match e.kind {
                 TOUCH_DOWN | TOUCH_MOVE | TOUCH_UP => {
                     touch.event(&mut a, &ui.d, e.kind, e.x, e.y, e.t_us)
@@ -396,14 +415,14 @@ pub fn run() -> io::Result<()> {
                 }
                 _ => {}
             }
-            if before != (a.page(), a.dialog) {
+            if before != (a.page(), a.dialog, a.intro.tip) && e.kind != TOUCH_DOWN {
                 ui.d.hits.clear();
                 touch.cancel(&mut a);
                 a.dirty = true;
             }
         }
         // Process a queued focus loss before firing a self-timer.
-        a.tick(now);
+        a.tick_frame(now, ui.switching());
         let mut moving = false;
         let mut loading = false;
         if active {
@@ -424,17 +443,28 @@ pub fn run() -> io::Result<()> {
             } else {
                 key = None;
             }
-            if let Some(pulse) = a.haptic.take() {
-                let _ = violet::sys(&format!("haptic {pulse}"));
-            }
+            // Submit feedback beside the new frame, even when a live
+            // camera frame arrives during the same input cycle.
+            a.dirty |= a.haptic.is_some() || a.sound.is_some();
             let static_finder = had_camera && !interacted && !a.dirty;
-            if !first {
+            let animation = if !interacted && !a.dirty && key.is_none() {
+                ui.advance_shutter(&a).or_else(|| ui.advance_switch(&a))
+            } else {
+                None
+            };
+            let priority = had_camera
+                && a.page() == Page::Camera
+                && a.camera == State::Ready
+                && (a.flash == Some(now) || a.pressed == Some(A::Shutter) || a.sound.is_some());
+            if !first && !priority && animation.is_none() {
                 finder.poll(&mut a)
             }
             moving |= touch.moving() || ui.moving(&a);
-            if a.dirty || moving || last_moving {
+            if a.dirty || moving || last_moving || animation.is_some() {
                 a.dirty = false;
-                let partial = if static_finder && !moving && !last_moving {
+                let partial = if animation.is_some() {
+                    animation
+                } else if static_finder && !moving && !last_moving {
                     ui.refresh_finder(&a)
                 } else {
                     None
@@ -447,13 +477,24 @@ pub fn run() -> io::Result<()> {
                     screen.show(&canvas, Rect::new(r.0, r.1, r.right(), r.bottom()))
                 } else {
                     ui.render(&a);
+                    moving |= ui.moving(&a);
                     canvas.px.copy_from_slice(&ui.d.px);
                     if let Some(k) = &mut key {
                         k.keyboard.draw_dark(&mut canvas, &k.fonts)
                     }
+                    if a.flash == Some(now) {
+                        // Time the return from presentation, excluding the cost of rendering.
+                        a.flash = Some(start.elapsed().as_millis() as u64);
+                    }
+                    feedback(&mut a);
                     screen.show_all(&canvas);
+                    ui.presented(now, start.elapsed().as_millis() as u64);
                 }
-                had_camera = a.page() == Page::Camera && a.camera == State::Ready;
+                let live = a.page() == Page::Camera && a.camera == State::Ready;
+                if !had_camera && live && a.motion() {
+                    ui.prepare_motion();
+                }
+                had_camera = live;
                 if first {
                     first = false;
                     launch_mark(&mut a);
@@ -462,6 +503,10 @@ pub fn run() -> io::Result<()> {
                 }
             }
             if !moving {
+                if prepare_intro && a.page() == Page::Welcome && a.motion() {
+                    ui.prepare_motion();
+                    prepare_intro = false;
+                }
                 loading = a.cache_step();
             }
             last_moving = moving;
@@ -476,7 +521,7 @@ pub fn run() -> io::Result<()> {
             1
         } else if moving {
             14
-        } else if a.loading() {
+        } else if a.loading() || a.busy() {
             28
         } else if a.page() == Page::Camera && !matches!(a.camera, State::Denied | State::Failed) {
             finder

@@ -35,6 +35,7 @@ pub struct Touch {
 impl Touch {
     pub fn cancel(&mut self, a: &mut App) {
         self.finger = None;
+        a.intro.drag = 0;
         self.velocity = 0.;
         self.last_tap = None;
         a.compare = false;
@@ -89,6 +90,10 @@ impl Touch {
             self.velocity = 0.;
             let action = d.at(x, y);
             a.pressed = action;
+            a.pressed_at = a.now;
+            if matches!(action, Some(A::Adjust | A::Strength)) {
+                a.close_tip();
+            }
             if action == Some(A::Adjust) {
                 if let Some(s) = &mut a.studio {
                     s.checkpoint()
@@ -161,7 +166,13 @@ impl Touch {
         } else if let (Some(control), Some(action)) = (f.control, f.action) {
             control.drag(a, action, f.point.0, x)
         } else if f.drag {
-            if a.dialog.is_some() {
+            if matches!(f.action, Some(A::TurnRoll(_))) {
+                a.drag_intro(if horizontal { dx } else { 0 }, end);
+            } else if matches!(f.action, Some(A::TipBody | A::TipSkip | A::TipNext)) {
+                if end && dy.abs() > 84 {
+                    a.close_tip()
+                }
+            } else if a.dialog.is_some() {
                 if end && dy > 88 {
                     a.act(A::Dismiss)
                 }

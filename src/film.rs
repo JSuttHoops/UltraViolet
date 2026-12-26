@@ -11,14 +11,16 @@ pub enum Mode {
     #[default]
     Film,
     Both,
+    // Keep the serialized key used by existing albums, settings and exports.
     Clean,
 }
 impl Mode {
+    pub const ORDER: [Self; 3] = [Self::Both, Self::Film, Self::Clean];
     pub fn label(self) -> &'static str {
         match self {
             Self::Film => "Film",
             Self::Both => "Both",
-            Self::Clean => "Clean",
+            Self::Clean => "Unprocessed",
         }
     }
 }
@@ -70,7 +72,7 @@ pub struct Film {
 impl Film {
     pub fn clean() -> Self {
         Self {
-            name: "Clean".into(),
+            name: Mode::Clean.label().into(),
             code: "JPG".into(),
             paper: 0xffd8d7da,
             art: Art {

@@ -16,7 +16,7 @@ STORE_LIMIT = 8 << 20
 def manifest():
     lines = (ROOT / "manifest.txt").read_text(encoding="ascii").splitlines()
     entries = [s.strip() for s in lines if s.strip() and not s.startswith("#")]
-    if len(entries) != 2 or entries[0] != "caps: camera":
+    if len(entries) != 2 or entries[0] != "caps: camera audio-out":
         raise SystemExit("Review UltraViolet's capabilities before changing the manifest.")
     reason = entries[1].removeprefix("why: ")
     if reason == entries[1] or not 1 <= len(reason) <= 96 or not reason.isprintable():

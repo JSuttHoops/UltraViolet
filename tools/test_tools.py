@@ -68,11 +68,11 @@ class ExportTests(unittest.TestCase):
 
 
 class PackageTests(unittest.TestCase):
-    def test_only_camera_and_exact_trailer(self):
+    def test_only_camera_and_audio_output_with_exact_trailer(self):
         vmf = build.manifest()
         self.assertEqual(vmf[-4:], b"VMF1")
         self.assertEqual(struct.unpack("<H", vmf[-6:-4])[0], len(vmf) - 6)
-        self.assertTrue(vmf.startswith(b"caps: camera\nwhy: "))
+        self.assertTrue(vmf.startswith(b"caps: camera audio-out\nwhy: "))
         header = b"\x7fELF\x02\x01".ljust(16, b"\0") + struct.pack("<HH", 3, 183)
         build.check_store(header + vmf)
         for wrong in [header, header + vmf + b"extra", header + str(build.ROOT).encode() + vmf]:

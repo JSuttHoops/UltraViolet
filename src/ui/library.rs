@@ -15,36 +15,7 @@ pub fn grid(d: &mut Draw, a: &App) {
     );
     let count = a.count();
     d.right(672, 143, &format!("{count:02}"), Mono, 26, MUTED);
-    let tabs: &[(i32, i32, Section)] = if reference {
-        &[
-            (130, 192, Section::All),
-            (360, 220, Section::Stars),
-            (590, 192, Section::Pairs),
-        ]
-    } else {
-        &[
-            (91, 126, Section::All),
-            (260, 212, Section::Stars),
-            (446, 158, Section::Pairs),
-            (608, 166, Section::Trash),
-        ]
-    };
-    for &(x, w, s) in tabs {
-        let y = 252;
-        let selected = s == a.section;
-        if selected {
-            d.round(R::mid(x, y, w - 8, 68), 34, 0xff352c46)
-        }
-        d.center(
-            x,
-            y,
-            s.name(),
-            if selected { Strong } else { Sans },
-            26,
-            if selected { LILAC } else { MUTED },
-        );
-        d.hit(R::mid(x, y, w, 92), A::Section(s));
-    }
+    sections(d, a);
     if count == 0 {
         let (icon, heading, sub) = match a.section {
             Section::All if a.read_only => {
@@ -146,27 +117,23 @@ pub fn viewer(d: &mut Draw, a: &App) {
         picture(d, v, crate::zoom::FULL);
         return;
     }
-    let title = d.fit_text(if v.clean { "Clean" } else { s.label() }, Strong, 36, 440);
+    let title = d.fit_text(
+        if v.clean {
+            crate::film::Mode::Clean.label()
+        } else {
+            s.label()
+        },
+        Strong,
+        36,
+        440,
+    );
     header(d, a, &title, I::Back);
     soft_icon(d, a, (650, 143), I::Info, A::Info, true);
     let area = crate::zoom::VIEW;
     picture(d, v, area);
     let y = 1321;
     if s.paired() {
-        let x = if v.clean { 458 } else { 262 };
-        d.round(R::mid(360, y, 392, 80), 40, PANEL);
-        d.round(R::mid(x, y, 182, 66), 33, 0xff483b5b);
-        for (x, t, clean) in [(262, "Film", false), (458, "Clean", true)] {
-            d.center(
-                x,
-                y,
-                t,
-                Strong,
-                26,
-                if v.clean == clean { LILAC } else { FG },
-            );
-            d.hit(R::mid(x, y, 190, 95), A::Pair(clean))
-        }
+        versions(d, v);
     } else {
         let sub = if s.source.is_some() {
             "Edited copy"
@@ -216,4 +183,53 @@ pub(super) fn opening(d: &mut Draw, a: &App, id: crate::store::Id) {
     }
     d.label(195, 1424, "Opening photo…", Strong, 27, FG);
     text_button(d, a, 571, 1424, "Cancel", A::Dismiss, LILAC);
+}
+pub(super) fn sections(d: &mut Draw, a: &App) {
+    let reference = a.choosing_reference();
+    let tabs: &[(i32, i32, Section)] = if reference {
+        &[
+            (130, 192, Section::All),
+            (360, 220, Section::Stars),
+            (590, 192, Section::Pairs),
+        ]
+    } else {
+        &[
+            (91, 126, Section::All),
+            (260, 212, Section::Stars),
+            (446, 158, Section::Pairs),
+            (608, 166, Section::Trash),
+        ]
+    };
+    let y = 252;
+    let &(x, w, _) = tabs
+        .iter()
+        .find(|(_, _, s)| *s == a.section)
+        .unwrap_or(&tabs[0]);
+    let active = d.rails.follow(R::mid(x, y, w - 8, 68));
+    d.round(active, 34, 0xff352c46);
+    for &(x, w, s) in tabs {
+        d.center(
+            x,
+            y,
+            s.name(),
+            Strong,
+            26,
+            tab_color(active, x, MUTED, LILAC),
+        );
+        d.hit(R::mid(x, y, w, 92), A::Section(s));
+    }
+}
+pub(super) fn versions(d: &mut Draw, v: &Viewer) {
+    let y = 1321;
+    let x = if v.clean { 478 } else { 242 };
+    d.round(R::mid(360, y, 472, 80), 40, PANEL);
+    let active = d.rails.follow(R::mid(x, y, 222, 66));
+    d.round(active, 33, 0xff483b5b);
+    for (x, t, clean) in [
+        (242, "Film", false),
+        (478, crate::film::Mode::Clean.label(), true),
+    ] {
+        d.center(x, y, t, Strong, 26, tab_color(active, x, FG, LILAC));
+        d.hit(R::mid(x, y, 236, 95), A::Pair(clean))
+    }
 }

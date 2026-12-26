@@ -88,12 +88,16 @@ pub fn draw(d: &mut Draw, a: &App, dialog: Dialog) {
             ("Size", format!("{} × {} px", s.width, s.height)),
             (
                 "JPEG",
-                format!("{}%   ·   {:.1} KB", s.quality, s.bytes as f32 / 1000.),
+                format!(
+                    "Quality {}   ·   {:.1} KB",
+                    s.quality,
+                    s.bytes as f32 / 1000.
+                ),
             ),
         ];
         if s.paired() {
             rows.push((
-                "Clean copy",
+                crate::film::Mode::Clean.label(),
                 format!("{:.1} KB", s.clean_bytes as f32 / 1000.),
             ))
         }

@@ -1,5 +1,5 @@
 use super::*;
-use crate::{body::cartridge, effects::Look, film, studio::Panel};
+use crate::{app::Tip, body::cartridge, effects::Look, film, studio::Panel};
 fn reference(d: &mut Draw, a: &App, area: R) {
     if a.studio.as_ref().is_some_and(|s| s.editing()) || !a.album.iter().any(|s| !s.trash) {
         return;
@@ -31,38 +31,16 @@ pub fn films(d: &mut Draw, a: &App) {
     if !a.selecting_edit() {
         text_button(d, a, 610, 143, "+ Create", A::NewFilm, LILAC)
     } else {
-        text_button(d, a, 622, 143, "Clean", A::Pick(a.total()), LILAC)
+        text_button(d, a, 601, 143, "No film", A::Pick(a.total()), LILAC)
     }
     let range = a.shelf_range();
-    for (x, i, t) in [
-        (142, 0, "Classics"),
-        (360, film::CLASSICS, "Looks"),
-        (578, a.stocks.len(), "My films"),
-    ] {
-        let enabled = i < a.total();
-        let active = range.start == i && a.picker != a.total();
-        if active {
-            d.round(R::mid(x, 246, 207, 66), 33, 0xff352e45)
-        }
-        d.center(
-            x,
-            246,
-            t,
-            Strong,
-            26,
-            if active {
-                LILAC
-            } else if enabled {
-                FG
-            } else {
-                0xff817c8a
-            },
-        );
-        if enabled {
-            d.hit(R::mid(x, 246, 215, 93), A::Pick(i))
-        }
+    let making = a.intro.tip == Some(Tip::Make);
+    if !making {
+        shelf_tabs(d, a);
     }
-    let portrait = R(39, 309, 642, 499);
+    // Leave the whole frame visible while the guide occupies the tab strip.
+    let top = if making { 451 } else { 309 };
+    let portrait = R(39, top, 642, 808 - top);
     if let Some(s) = a.studio.as_ref() {
         let mut p = s.src.compose(s.recipe.crop, 720);
         if !a.compare {
@@ -78,7 +56,7 @@ pub fn films(d: &mut Draw, a: &App) {
         d.round(portrait, 26, PANEL);
         d.center(
             360,
-            553,
+            portrait.cy(),
             if a.album.iter().any(|s| !s.trash) {
                 "Choose a photo to preview"
             } else {
@@ -127,6 +105,9 @@ pub fn films(d: &mut Draw, a: &App) {
         d.hit(r, A::Pick(i))
     }
     d.clip = SCREEN;
+    if a.intro.tip == Some(Tip::Preview) {
+        return;
+    }
     let strength = a.picked.knobs[0];
     d.label(40, 1233, "Strength", Strong, 27, FG);
     d.right(676, 1233, &format!("{strength}%"), Mono, 25, LILAC);
@@ -174,7 +155,10 @@ pub fn studio(d: &mut Draw, a: &App) {
     } else {
         text_button(d, a, 624, 143, "Next", A::DesignRoll, LILAC)
     }
-    let area = crate::zoom::STUDIO;
+    let mut area = crate::zoom::STUDIO;
+    if a.intro.tip == Some(Tip::Remix) {
+        area.3 = 439;
+    }
     let crop = s.panel == Panel::Frame;
     let recipe = &s.recipe;
     let p = s.adjusted(a.compare, 880);
@@ -264,27 +248,7 @@ pub fn studio(d: &mut Draw, a: &App) {
         d.hit(R::mid(360, y, 250, 96), A::DesignRoll);
     }
     d.fill(R(35, 1038, 650, 1), RULE);
-    let groups = &Panel::ALL[..if editing { 5 } else { 4 }];
-    let each = 660 / groups.len() as i32;
-    for (i, &group) in groups.iter().enumerate() {
-        let x = 30 + each * i as i32 + each / 2;
-        let on = s.panel == group;
-        if on {
-            d.round(R::mid(x, 1101, each - 10, 66), 34, 0xff322b40)
-        }
-        d.center(
-            x,
-            1101,
-            group.name(),
-            Strong,
-            if editing { 24 } else { 26 },
-            if on { LILAC } else { MUTED },
-        );
-        if group == Panel::Looks && !on && recipe.film.effect.kind != Look::Off {
-            d.circle(x, 1135, 4, LILAC)
-        }
-        d.hit(R::mid(x, 1101, each, 98), A::Select(group));
-    }
+    studio_tabs(d, a);
     if crop {
         let c = recipe.crop;
         for (x, i, text, act) in [
@@ -322,9 +286,6 @@ pub fn studio(d: &mut Draw, a: &App) {
                 24,
                 if active { FG } else { MUTED },
             );
-            if active {
-                d.round(R::mid(x, 1242, 56, 5), 3, LILAC)
-            }
             if s.locks & (1 << i) != 0 {
                 d.circle(x, 1167, 4, LILAC)
             }
@@ -457,4 +418,67 @@ pub fn looks(d: &mut Draw, a: &App) {
         A::ApplyLook,
         true,
     )
+}
+pub(super) fn shelf_tabs(d: &mut Draw, a: &App) {
+    let range = a.shelf_range();
+    let tabs = [
+        (142, 0, "Classics"),
+        (360, film::CLASSICS, "Looks"),
+        (578, a.stocks.len(), "My films"),
+    ];
+    let active = tabs
+        .iter()
+        .find(|(_, i, _)| *i == range.start && a.picker != a.total())
+        .map(|&(x, _, _)| {
+            let r = d.rails.follow(R::mid(x, 246, 207, 66));
+            d.round(r, 33, 0xff352e45);
+            r
+        });
+    for (x, i, t) in tabs {
+        let enabled = i < a.total();
+        let color = if enabled {
+            active.map_or(FG, |r| tab_color(r, x, FG, LILAC))
+        } else {
+            0xff817c8a
+        };
+        d.center(x, 246, t, Strong, 26, color);
+        if enabled {
+            d.hit(R::mid(x, 246, 215, 93), A::Pick(i))
+        }
+    }
+}
+pub(super) fn studio_tabs(d: &mut Draw, a: &App) {
+    let s = a.studio.as_ref().unwrap();
+    let editing = s.editing();
+    let recipe = &s.recipe;
+    let groups = &Panel::ALL[..if editing { 5 } else { 4 }];
+    let each = 660 / groups.len() as i32;
+    let center = |i: usize| 30 + each * i as i32 + each / 2;
+    let focus = groups.iter().position(|g| *g == s.panel).unwrap_or(0);
+    let marker = d.rails.follow(R::mid(center(focus), 1101, each - 10, 66));
+    d.round(marker, 34, 0xff322b40);
+    for (i, &group) in groups.iter().enumerate() {
+        let x = center(i);
+        let on = s.panel == group;
+        d.center(
+            x,
+            1101,
+            group.name(),
+            Strong,
+            if editing { 24 } else { 26 },
+            tab_color(marker, x, MUTED, LILAC),
+        );
+        if group == Panel::Looks && !on && recipe.film.effect.kind != Look::Off {
+            d.circle(x, 1135, 4, LILAC)
+        }
+        d.hit(R::mid(x, 1101, each, 98), A::Select(group));
+    }
+
+    let knobs = s.panel.knobs();
+    if let Some(i) = knobs.iter().position(|&id| id == s.focus) {
+        let width = 660 / knobs.len() as i32;
+        let x = 30 + i as i32 * width + width / 2;
+        let line = d.rails.follow(R::mid(x, 1242, 56, 5));
+        d.round(line, 3, LILAC)
+    }
 }

@@ -6,25 +6,26 @@ mod scale;
 use scale::slider;
 mod darkroom;
 mod dialog;
+mod intro;
 mod library;
 mod settings;
+mod transition;
 use crate::{
     app::{Action as A, App, Page},
     body::Shell,
     draw::*,
     icon::Icon as I,
 };
+use transition::{Selection, Transition};
 
 pub struct Ui {
     pub d: Draw,
     shell: Option<Shell>,
     last: Option<(Page, usize)>,
-    slide: Option<Slide>,
-}
-struct Slide {
-    old: Vec<Color>,
-    start: u64,
-    back: bool,
+    selection: Selection,
+    transition: Option<Transition>,
+    scratch: Vec<Color>,
+    exposed: Option<R>,
 }
 impl Default for Ui {
     fn default() -> Self {
@@ -37,23 +38,29 @@ impl Ui {
             d: Draw::new(),
             shell: None,
             last: None,
-            slide: None,
+            selection: Selection::None,
+            transition: None,
+            scratch: Vec::new(),
+            exposed: None,
         }
     }
     pub fn trim(&mut self) {
         self.d.trim();
         self.shell = None;
-        self.slide = None;
+        self.exposed = None;
+        self.scratch = Vec::new();
+        self.transition = None;
+        self.selection = Selection::None;
         self.last = None;
     }
     pub fn moving(&self, a: &App) -> bool {
         let recent = |time: Option<u64>, ms| time.is_some_and(|t| a.now.saturating_sub(t) <= ms);
-        self.slide.is_some()
-            || a.busy()
-            || a.due.is_some()
+        a.due.is_some()
             || (a.motion()
-                && (recent(a.mode_at, 195)
-                    || recent(a.flash, 320)
+                && (self.transition.is_some()
+                    || self.d.rails.moving()
+                    || intro::moving(a)
+                    || (a.page() == Page::Camera && recent(a.flash, camera::SHUTTER_MS))
                     || recent(a.remix_at, 270)
                     || a.toast.as_ref().is_some_and(|(_, t)| {
                         t.saturating_sub(a.now) > 2050 || t.saturating_sub(a.now) < 175
@@ -67,7 +74,7 @@ impl Ui {
             || a.toast.is_some()
             || a.dialog.is_some()
             || a.camera != crate::app::CameraState::Ready
-            || self.slide.is_some()
+            || self.moving(a)
         {
             return None;
         }
@@ -83,18 +90,49 @@ impl Ui {
         Some(area)
     }
     pub fn render(&mut self, a: &App) {
-        let key = (a.page(), a.stack.len());
-        if self.last.is_some_and(|p| p != key) && a.motion() {
-            self.slide = Some(Slide {
-                old: self.d.px.clone(),
-                start: a.now,
-                back: self.last.unwrap().1 > key.1,
-            });
+        if self.exposed.take().is_some() {
+            self.scratch.clear();
         }
+        let key = (a.page(), a.stack.len());
+        let selection = Selection::current(a);
+        let same = self.last == Some(key);
+        self.d.rails.begin(a.now, same && a.motion());
+        if !a.motion() || a.flash == Some(a.now) && a.page() == Page::Camera {
+            self.transition = None;
+            if !a.motion() {
+                self.scratch = Vec::new();
+            } else {
+                self.scratch.clear();
+            }
+        } else if let Some(prev) = self.last {
+            if !same {
+                self.scratch.clear();
+                self.scratch.reserve_exact(2 * self.d.px.len());
+                self.scratch.extend_from_slice(&self.d.px);
+                self.transition = Some(Transition::Page {
+                    start: a.now,
+                    back: prev.1 > key.1,
+                });
+            } else if self.selection != selection {
+                self.transition = Some(Transition::change(
+                    self.selection,
+                    selection,
+                    &self.d.px,
+                    &mut self.scratch,
+                    a.now,
+                ));
+            }
+        }
+        self.selection = selection;
         self.last = Some(key);
         self.d.reset();
         match a.page() {
-            Page::Camera => camera::draw(&mut self.d, a, &mut self.shell),
+            Page::Welcome => intro::welcome(&mut self.d, a),
+            Page::Camera => {
+                if let Some(photo) = camera::draw(&mut self.d, a, &mut self.shell) {
+                    self.expose(a, photo);
+                }
+            }
             Page::Films => darkroom::films(&mut self.d, a),
             Page::Studio => darkroom::studio(&mut self.d, a),
             Page::Looks => darkroom::looks(&mut self.d, a),
@@ -103,6 +141,9 @@ impl Ui {
             Page::Viewer => library::viewer(&mut self.d, a),
             Page::Settings => settings::draw(&mut self.d, a),
             Page::Guide => settings::guide(&mut self.d, a),
+        }
+        if let Some(tip) = a.intro.tip {
+            intro::hint(&mut self.d, a, tip)
         }
         if let Some(dialog) = a.dialog {
             self.d.hits.clear();
@@ -136,29 +177,12 @@ impl Ui {
                 library::opening(&mut self.d, a, id);
             }
         }
-        if let Some(slide) = &self.slide {
-            let t = a.now.saturating_sub(slide.start) as f32 / 215.;
-            if t >= 1. || !a.motion() {
-                self.slide = None
-            } else {
-                let k = 1. - (1. - t).powi(3);
-                let old = &slide.old;
-                let shift = ((1. - k) * 114.) as usize * W as usize;
-                let mix = (k * 256.) as u32;
-                let px = &mut self.d.px;
-                let end = px.len();
-                if slide.back {
-                    for i in 0..end {
-                        px[i] = blend(old[i.saturating_sub(114 * W as usize - shift)], px[i], mix);
-                    }
-                } else {
-                    for i in (0..end).rev() {
-                        px[i] = blend(old[i], px[i.saturating_sub(shift)], mix);
-                    }
-                }
-            }
-        }
+        self.composite(a.now, true);
     }
+}
+fn tab_color(marker: R, x: i32, normal: Color, selected: Color) -> Color {
+    let distance = (marker.cx() - x).abs() as f32;
+    lerp(normal, selected, smooth(1. - distance / marker.2 as f32))
 }
 fn header(d: &mut Draw, a: &App, title: &str, back: I) {
     soft_icon(d, a, (68, 143), back, A::Back, true);

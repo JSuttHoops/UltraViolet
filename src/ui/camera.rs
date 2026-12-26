@@ -5,7 +5,42 @@ use crate::{
     film::{Film, Mode},
     store::Finish,
 };
-pub fn draw(d: &mut Draw, a: &App, cache: &mut Option<Shell>) {
+pub(super) const SHUTTER_MS: u64 = 940;
+pub(super) const FLASH_MS: u64 = 280;
+
+// Touch takes up the slack. Only an accepted exposure trips the mechanism.
+// The second contact in the sound lands as the cap hits the bottom.
+fn shutter_depth(a: &App) -> f32 {
+    let held = a.pressed == Some(A::Shutter);
+    if !a.motion() {
+        return if held { 0.72 } else { 0. };
+    }
+    let finger = if held {
+        0.2 + 0.48 * smooth(a.now.saturating_sub(a.pressed_at) as f32 / 72.)
+    } else {
+        0.
+    };
+    let Some(elapsed) = a.flash.map(|at| a.now.saturating_sub(at)) else {
+        return finger;
+    };
+    let travel = match elapsed {
+        0..50 => 0.82 + 0.18 * smooth(elapsed as f32 / 50.),
+        50..395 => 1.,
+        395..760 => 1. - 1.08 * smooth((elapsed - 395) as f32 / 365.),
+        760..SHUTTER_MS => {
+            -0.08 * (1. - smooth((elapsed - 760) as f32 / (SHUTTER_MS - 760) as f32))
+        }
+        _ => 0.,
+    };
+    if held {
+        travel.max(finger)
+    } else {
+        travel
+    }
+}
+
+pub fn draw(d: &mut Draw, a: &App, cache: &mut Option<Shell>) -> Option<R> {
+    let mut photo = None;
     let pearl = a.settings.finish == Finish::Pearl;
     let clean = Film::clean();
     let film = if a.settings.mode == Mode::Clean {
@@ -15,8 +50,7 @@ pub fn draw(d: &mut Draw, a: &App, cache: &mut Option<Shell>) {
     };
     let body = Body::new(a.settings.finish, a.settings.texture, film);
     Shell::paint(cache, body, d);
-    let accent = if pearl { 0xff7844a9 } else { LILAC };
-    let ink = if pearl { 0xff434146 } else { 0xffdfdfe3 };
+    let (accent, ink) = colors(pearl);
     crate::mark::dots(
         d,
         216,
@@ -56,9 +90,9 @@ pub fn draw(d: &mut Draw, a: &App, cache: &mut Option<Shell>) {
             accent,
         )
     }
-    switch(d, a, pearl, ink, accent);
+    modes(d, 1492, pearl, a.settings.mode);
     if let Some(p) = &a.preview {
-        preview(d, a, p);
+        photo = Some(preview(d, a, p));
         let plain = a.compare || a.settings.mode == Mode::Clean;
         let f = if plain { &clean } else { film };
         d.hit(MAT, A::CameraPreview);
@@ -72,7 +106,7 @@ pub fn draw(d: &mut Draw, a: &App, cache: &mut Option<Shell>) {
             slider(d, a, 1033, A::QuickAdjust)
         } else {
             d.round(R(77, y - 13, 9, 26), 4, f.paper);
-            let title = if plain { "Clean JPEG" } else { &f.name };
+            let title = if plain { Mode::Clean.label() } else { &f.name };
             let label = d.fit_text(title, Mono, 25, 211);
             d.label(106, y, &label, Mono, 25, 0xffe8e6e5);
             d.hit(R(50, 1007, 279, 91), A::Films);
@@ -97,7 +131,10 @@ pub fn draw(d: &mut Draw, a: &App, cache: &mut Option<Shell>) {
         let (title, hint) = match a.camera {
             Cam::Denied => ("Camera access is off", "Allow it in VioletOS settings."),
             Cam::Failed => ("Camera unavailable", "Check access, then try again."),
-            Cam::Prompt => ("Camera access", "Allow the camera to use the finder."),
+            Cam::Prompt => (
+                "Camera access",
+                "Allow camera access to see the viewfinder.",
+            ),
             _ => ("UltraViolet", "Opening the camera"),
         };
         crate::mark::dots(d, 360, 510, 7, 0xffdfcaff, 0xff9a63ed);
@@ -143,37 +180,36 @@ pub fn draw(d: &mut Draw, a: &App, cache: &mut Option<Shell>) {
         d.round(PLAY, 33, 0x45ffffff)
     }
     d.hit(PLAY.inside(-12), A::Library);
-    for (r, i, act) in [(SHUTTER, None, A::Shutter), (FLIP, Some(I::Flip), A::Flip)] {
-        d.hit(r.inside(-16), act);
-        if a.pressed == Some(act)
-            || act == A::Shutter
-                && a.motion()
-                && a.flash.is_some_and(|t| a.now.saturating_sub(t) < 116)
-        {
-            key(d, r, pearl, i, true)
-        }
+    d.hit(FLIP.inside(-16), A::Flip);
+    if a.pressed == Some(A::Flip) {
+        key(d, FLIP, pearl, Some(I::Flip), 1.)
     }
-    if a.busy() {
-        d.outline(SHUTTER.inside(5), 101, 4, accent);
-        let phase = if a.motion() {
-            (a.now % 1000) as f32 * std::f32::consts::TAU / 1000.
-        } else {
-            0.
-        };
-        d.circle(
-            SHUTTER.cx() + (phase.sin() * 100.) as i32,
-            SHUTTER.cy() - (phase.cos() * 100.) as i32,
-            8,
-            accent,
-        )
-    }
+    d.hit(SHUTTER.inside(-16), A::Shutter);
+    shutter(d, a);
     if a.due.is_some() {
         d.round(R::mid(SHUTTER.cx(), SHUTTER.cy(), 40, 40), 8, accent);
     }
+    photo
 }
-fn switch(d: &mut Draw, a: &App, pearl: bool, ink: Color, accent: Color) {
-    let y = 1492;
-    let base = R::mid(360, y, 473, 83);
+pub(super) fn shutter(d: &mut Draw, a: &App) {
+    let depth = shutter_depth(a);
+    if depth != 0. {
+        d.clip = SHUTTER;
+        key(d, SHUTTER, a.settings.finish == Finish::Pearl, None, depth);
+        d.clip = SCREEN;
+    }
+}
+fn colors(pearl: bool) -> (Color, Color) {
+    let accent = if pearl { 0xff7844a9 } else { LILAC };
+    let ink = if pearl { 0xff434146 } else { 0xffdfdfe3 };
+    (accent, ink)
+}
+pub(super) fn modes(d: &mut Draw, y: i32, pearl: bool, mode: Mode) {
+    let (accent, ink) = colors(pearl);
+    const STEP: i32 = 216;
+    let center = |slot: usize| 360 + (slot as i32 - 1) * STEP;
+    let position = center(Mode::ORDER.iter().position(|&v| v == mode).unwrap());
+    let base = R::mid(360, y, STEP * 3 + 12, 83);
     d.grad(
         base.inside(-2),
         44,
@@ -186,15 +222,7 @@ fn switch(d: &mut Draw, a: &App, pearl: bool, ink: Color, accent: Color) {
         if pearl { 0xffd2d0d3 } else { 0xff070709 },
         if pearl { 0xffdfdde0 } else { 0xff101011 },
     );
-    let t = if a.motion() {
-        a.mode_at
-            .map(|t| smooth(a.now.saturating_sub(t) as f32 / 176.))
-            .unwrap_or(1.)
-    } else {
-        1.
-    };
-    let slide = a.from_mode as i32 as f32 * (1. - t) + a.settings.mode as i32 as f32 * t;
-    let active = R::mid(207 + (slide * 153.).round() as i32, y, 151, 69);
+    let active = d.rails.follow(R::mid(position, y, STEP - 2, 69));
     d.shadow(active.moved(0, 3), 34, 6, 0x43000000);
     d.grad(
         active,
@@ -203,21 +231,17 @@ fn switch(d: &mut Draw, a: &App, pearl: bool, ink: Color, accent: Color) {
         if pearl { 0xfff0eef3 } else { 0xff2b2732 },
     );
     d.outline(active, 34, 1, if pearl { 0x35ffffff } else { 0x5b998ba9 });
-    for (n, m) in [Mode::Film, Mode::Both, Mode::Clean]
-        .into_iter()
-        .enumerate()
-    {
-        let x = 207 + n as i32 * 153;
-        let on = m == a.settings.mode;
+    for (n, m) in Mode::ORDER.into_iter().enumerate() {
+        let x = center(n);
         d.center(
             x,
             y,
             m.label(),
-            if on { Strong } else { Sans },
+            Strong,
             27,
-            if on { accent } else { ink },
+            tab_color(active, x, ink, accent),
         );
-        d.hit(R::mid(x, y, 153, 110), A::SetMode(m));
+        d.hit(R::mid(x, y, STEP, 110), A::SetMode(m));
     }
 }
 fn corners(d: &mut Draw, r: R) {
@@ -236,7 +260,7 @@ fn corners(d: &mut Draw, r: R) {
     }
     d.clip = SCREEN;
 }
-pub(super) fn preview(d: &mut Draw, a: &App, p: &crate::image::Photo) {
+pub(super) fn preview(d: &mut Draw, a: &App, p: &crate::image::Photo) -> R {
     let mut image = p.compose(a.camera_crop(), 920);
     let plain = a.compare || a.settings.mode == Mode::Clean;
     if !plain {
@@ -277,11 +301,11 @@ pub(super) fn preview(d: &mut Draw, a: &App, p: &crate::image::Photo) {
         d.circle(photo.cx(), photo.cy(), 82, 0x80000000);
         d.center(photo.cx(), photo.cy(), &num.to_string(), Strong, 96, WHITE)
     }
-    if let Some(t) = a
-        .flash
-        .filter(|t| a.motion() && a.now.saturating_sub(*t) < 280)
-    {
-        let k = smooth(a.now.saturating_sub(t) as f32 / 280.);
+    photo
+}
+pub(super) fn flash(d: &mut Draw, photo: R, dt: u64) {
+    if dt < FLASH_MS {
+        let k = smooth(dt as f32 / FLASH_MS as f32);
         d.round(photo, 27, alpha(BLACK, (247. * (1. - k)) as u32));
         d.outline(
             photo.inside(3),

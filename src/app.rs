@@ -1,12 +1,15 @@
+mod intro;
 mod photos;
 use crate::{
     effects::Look,
     film::{self, Film, Mode},
     image::{Aspect, Crop, Photo},
+    sound::Cue,
     store::{now_ms, Exposure, Finish, Frame, Id, Saved, Settings, Shot, Store},
     studio::{Panel, Studio},
     wrap::{Art, Design, Layer, Print},
 };
+pub use intro::{Intro, Tip};
 use std::{
     collections::VecDeque,
     io,
@@ -16,6 +19,7 @@ use std::{
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Page {
+    Welcome,
     Camera,
     Settings,
     Guide,
@@ -78,6 +82,12 @@ pub enum CameraState {
 }
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Action {
+    Begin,
+    Replay,
+    TurnRoll(i32),
+    TipNext,
+    TipSkip,
+    TipBody,
     Back,
     Dismiss,
     Confirm,
@@ -96,6 +106,7 @@ pub enum Action {
     Films,
     Grid,
     Haptics,
+    Sounds,
     Motion,
     Finish,
     Texture,
@@ -158,6 +169,7 @@ pub struct Viewer {
 }
 pub struct App {
     pub store: Store,
+    pub intro: Intro,
     pub settings: Settings,
     pub album: Vec<Shot>,
     pub stocks: Vec<Film>,
@@ -190,15 +202,16 @@ pub struct App {
     pub dirty: bool,
     pub compare: bool,
     pub pressed: Option<Action>,
+    pub pressed_at: u64,
     pub haptic: Option<&'static str>,
+    pub sound: Option<Cue>,
+    last_sound: Option<u64>,
     pub now: u64,
     pub changed: u64,
     pub flash: Option<u64>,
     pub toast: Option<(String, u64)>,
     pub tick_at: Option<u64>,
     pub remix_at: Option<u64>,
-    pub from_mode: Mode,
-    pub mode_at: Option<u64>,
     pub reduced: bool,
     pub read_only: bool,
     pub settings_blocked: bool,
@@ -210,7 +223,7 @@ impl App {
     pub fn open(store: Store) -> Self {
         let settings = store.settings();
         let settings_blocked = settings.is_err();
-        let settings = settings.unwrap_or_default();
+        let mut settings = settings.unwrap_or_default();
         let album = store.album();
         let read_only = album.is_err();
         let album = album.unwrap_or_default();
@@ -221,13 +234,18 @@ impl App {
             .nth(settings.active)
             .unwrap()
             .clone();
+        let mut stack = vec![Page::Camera];
+        settings.tips.welcomed |= !album.is_empty() || !settings.custom.is_empty();
+        if !settings_blocked && !read_only && !settings.tips.welcomed {
+            stack.push(Page::Welcome);
+        }
         let mut a = Self {
             store,
-            from_mode: settings.mode,
+            intro: Intro::new(&settings),
             settings,
             album,
             stocks,
-            stack: vec![Page::Camera],
+            stack,
             dialog: None,
             name: String::new(),
             camera: CameraState::Starting,
@@ -256,14 +274,16 @@ impl App {
             dirty: true,
             compare: false,
             pressed: None,
+            pressed_at: 0,
             haptic: None,
+            sound: None,
+            last_sound: None,
             now: 0,
             changed: 0,
             flash: None,
             toast: None,
             tick_at: None,
             remix_at: None,
-            mode_at: None,
             reduced: false,
             read_only,
             settings_blocked,
@@ -397,6 +417,9 @@ impl App {
         if let Frame::Raw(s) = &frame {
             self.sensor_id = s.id
         }
+        if self.preview.is_none() && self.intro.tip == Some(Tip::Canister) {
+            self.intro.tip_at = self.now;
+        }
         self.camera = CameraState::Ready;
         self.frame = Some(frame);
         self.preview = Some(image);
@@ -404,6 +427,13 @@ impl App {
     }
     pub fn suspend(&mut self) {
         self.photos.cancel();
+        if self.preview.is_some() {
+            self.clear_pointer();
+        }
+        self.haptic = None;
+        self.sound = None;
+        self.last_sound = None;
+        self.flash = None;
         self.compare = false;
         self.pressed = None;
         self.due = None;
@@ -424,6 +454,21 @@ impl App {
             self.haptic = Some(kind)
         }
     }
+    // Coalesce rapid turns. Never hold a backlog of sounds or delay a shot.
+    fn cue(&mut self, cue: Cue) {
+        if !self.settings.sounds || self.sound == Some(Cue::Shutter) {
+            return;
+        }
+        if cue == Cue::Detent
+            && self
+                .last_sound
+                .is_some_and(|t| self.now.saturating_sub(t) < 85)
+        {
+            return;
+        }
+        self.last_sound = Some(self.now);
+        self.sound = Some(cue);
+    }
     pub fn remember(&mut self) {
         self.save_at = Some(self.now + 230)
     }
@@ -435,12 +480,20 @@ impl App {
         }
     }
     pub fn tick(&mut self, now: u64) {
+        self.tick_frame(now, false)
+    }
+    /// Settings sync is deferred while a tab is moving. Timers, photo saves
+    /// and lifecycle flushes never wait on an animation.
+    pub fn tick_frame(&mut self, now: u64, switching: bool) {
         self.now = now;
+        if self.preview.is_some() && now.saturating_sub(self.intro.tip_at) >= Intro::POINTER_MS {
+            self.clear_pointer();
+        }
         if self.toast.as_ref().is_some_and(|(_, t)| *t <= now) {
             self.toast = None;
             self.dirty = true
         }
-        if self.save_at.is_some_and(|t| now >= t) {
+        if !switching && self.save_at.is_some_and(|t| now >= t) {
             self.flush()
         }
         if self.writer.as_ref().is_some_and(|w| w.is_finished()) {
@@ -476,13 +529,21 @@ impl App {
         }
         let store = self.store.clone();
         let index = self.album.clone();
+        let shutter = job.source.is_none();
         match thread::Builder::new()
             .name("uv-save".into())
             .spawn(move || store.develop(job, index))
         {
             Ok(w) => {
                 self.writer = Some(w);
-                self.pulse("commit");
+                if shutter {
+                    self.flash = Some(self.now);
+                    self.quick = false;
+                    self.pulse("press");
+                    self.cue(Cue::Shutter);
+                } else {
+                    self.pulse("commit");
+                }
                 self.dirty = true
             }
             Err(_) => self.notify("Can’t start save. Try again."),
@@ -515,7 +576,7 @@ impl App {
                         self.notify(if edit {
                             "Copy saved"
                         } else if pair {
-                            "Film + clean saved"
+                            "Saved both versions"
                         } else {
                             "Photo saved"
                         })
@@ -549,10 +610,6 @@ impl App {
             source: None,
             time: now_ms(),
         });
-        if self.busy() {
-            self.flash = Some(self.now);
-            self.quick = false;
-        }
     }
     fn save_copy(&mut self) {
         if let Some(s) = &self.studio {
@@ -576,6 +633,7 @@ impl App {
     }
     fn page_changed(&mut self) {
         self.photos.cancel();
+        self.first_visit();
         self.toast = None;
         self.changed = self.now;
         self.due = None;
@@ -605,9 +663,8 @@ impl App {
     }
     fn set_mode(&mut self, m: Mode) {
         if self.settings.mode != m {
-            self.from_mode = self.settings.mode;
-            self.mode_at = Some(self.now);
             self.settings.mode = m;
+            self.cue(Cue::Detent);
             self.remember();
             self.quick = false;
         }
@@ -622,7 +679,14 @@ impl App {
         let next = (i as i32 + d).rem_euclid(count) as usize;
         self.pick(next);
         if self.page() == Page::Camera {
-            self.load()
+            self.clear_pointer();
+            self.load();
+            if !self.settings.tips.shelf && !self.settings.tips.swipe {
+                self.settings.tips.swipe = true;
+                self.notify("Tap the canister to browse films");
+            }
+        } else if self.intro.tip == Some(Tip::Preview) {
+            self.advance_tip();
         }
         self.dirty = true;
         self.pulse("tick");
@@ -667,10 +731,12 @@ impl App {
                 self.set_mode(Mode::Film)
             }
             self.camera_home();
+            self.cue(Cue::Canister);
             self.remember()
         }
     }
     fn maker(&mut self, new: bool) {
+        self.close_tip();
         let Some(pic) = self.sample_photo(980) else {
             if self.album.iter().any(|s| !s.trash) {
                 self.act(Action::Reference)
@@ -799,6 +865,7 @@ impl App {
             .enumerate()
             .any(|(i, f)| Some(i) != target && f.name.to_lowercase() == film.name.to_lowercase())
             || film.name.eq_ignore_ascii_case("clean")
+            || film.name.eq_ignore_ascii_case(Mode::Clean.label())
         {
             self.notify("Choose a different name");
             return;
@@ -843,6 +910,9 @@ impl App {
                     s.recipe.film = film;
                     s.design = None;
                 }
+            }
+            if !editing {
+                self.cue(Cue::Canister);
             }
             self.notify("Film saved");
             self.pulse("success");
@@ -931,6 +1001,10 @@ impl App {
     pub fn act(&mut self, action: Action) {
         use Action::*;
         self.dirty = true;
+        if self.page() == Page::Welcome {
+            self.welcome_action(action);
+            return;
+        }
         if self.loading() {
             if matches!(action, Back | Dismiss) {
                 self.photos.cancel();
@@ -958,8 +1032,22 @@ impl App {
         {
             return;
         }
-        self.pulse("tick");
+        if !matches!(action, Shutter | TipBody | Haptics) {
+            self.pulse("tick");
+        }
+        if action != Retry {
+            self.clear_pointer();
+        }
+        if self.intro.tip == Some(Tip::Remix)
+            && !matches!(action, TipBody | Compare | StudioPreview)
+        {
+            self.close_tip()
+        }
         match action {
+            Begin | TurnRoll(_) | TipBody => {}
+            TipSkip => self.close_tip(),
+            TipNext => self.advance_tip(),
+            Replay => self.replay_intro(),
             Back if self.dialog.is_some() => self.dialog = None,
             Back if self.quick => self.quick = false,
             Back if self.page() == Page::Studio
@@ -996,7 +1084,7 @@ impl App {
             }
             CameraPreview | Quick => {
                 if self.settings.mode == Mode::Clean {
-                    self.notify("Clean saves without film effects")
+                    self.notify("Choose Film or Both to adjust exposure")
                 } else {
                     self.quick = !self.quick
                 }
@@ -1059,6 +1147,14 @@ impl App {
             }
             Haptics => {
                 self.settings.haptics = !self.settings.haptics;
+                self.haptic = self.settings.haptics.then_some("tick");
+                self.remember()
+            }
+            Sounds => {
+                self.settings.sounds = !self.settings.sounds;
+                self.sound = None;
+                self.last_sound = None;
+                self.cue(Cue::Detent);
                 self.remember()
             }
             Finish => {
@@ -1082,7 +1178,15 @@ impl App {
                 };
                 self.remember()
             }
-            Pick(i) => self.pick(i),
+            Pick(i) => {
+                if i != self.picker && i < self.film_count() {
+                    self.cue(Cue::Detent);
+                }
+                self.pick(i);
+                if self.intro.tip.is_some() {
+                    self.advance_tip()
+                }
+            }
             Load => self.load(),
             Maker => self.maker(false),
             NewFilm => self.maker(true),

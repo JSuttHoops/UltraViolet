@@ -5,6 +5,8 @@ use crate::{app::Action, image::Photo};
 use std::collections::HashMap;
 include!(concat!(env!("OUT_DIR"), "/pages.rs"));
 const GLYPHS: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/glyphs.bin"));
+mod rail;
+pub(crate) use rail::GLIDE_MS;
 pub type Color = u32;
 pub const W: i32 = 720;
 pub const H: i32 = 1600;
@@ -103,12 +105,16 @@ struct Glyph {
     coverage: Vec<u8>,
 }
 struct Type {
-    cache: HashMap<(u8, i32), HashMap<char, Glyph>>,
+    // The moving canisters request intermediate sizes. Several sizes can
+    // share one raster page, so decompress each page only once.
+    sizes: HashMap<(u8, i32), usize>,
+    pages: Vec<Option<HashMap<char, Glyph>>>,
 }
 impl Type {
     fn new() -> Self {
         Self {
-            cache: HashMap::new(),
+            sizes: HashMap::new(),
+            pages: (0..PAGES.len()).map(|_| None).collect(),
         }
     }
     fn get(&mut self, face: Face, size: i32, ch: char) -> &Glyph {
@@ -117,12 +123,17 @@ impl Type {
             Strong => 1,
             _ => 2,
         };
-        let page = self.cache.entry((family, size)).or_insert_with(|| {
-            let &(_, _, start, end) = PAGES
+        let id = *self.sizes.entry((family, size)).or_insert_with(|| {
+            PAGES
                 .iter()
-                .filter(|(f, ..)| *f == family)
-                .min_by_key(|(_, s, _, _)| (s - size).abs())
-                .unwrap();
+                .enumerate()
+                .filter(|(_, (f, ..))| *f == family)
+                .min_by_key(|(_, (_, s, _, _))| (s - size).abs())
+                .unwrap()
+                .0
+        });
+        let page = self.pages[id].get_or_insert_with(|| {
+            let (_, _, start, end) = PAGES[id];
             let bytes =
                 miniz_oxide::inflate::decompress_to_vec_with_limit(&GLYPHS[start..end], 1 << 20)
                     .expect("font page");
@@ -157,6 +168,7 @@ pub struct Draw {
     pub clip: R,
     fonts: Type,
     pub hits: Vec<(R, Action)>,
+    pub(crate) rails: rail::Rails,
 }
 impl Default for Draw {
     fn default() -> Self {
@@ -170,6 +182,7 @@ impl Draw {
             clip: SCREEN,
             fonts: Type::new(),
             hits: Vec::new(),
+            rails: rail::Rails::default(),
         }
     }
     pub fn reset(&mut self) {
@@ -187,7 +200,10 @@ impl Draw {
             .map(|(_, a)| *a)
     }
     pub fn trim(&mut self) {
-        self.fonts.cache.clear();
+        self.rails = rail::Rails::default();
+        for page in &mut self.fonts.pages {
+            *page = None;
+        }
     }
     pub fn dot(&mut self, x: i32, y: i32, c: Color) {
         if self.clip.contains(x, y) {

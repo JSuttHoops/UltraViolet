@@ -27,9 +27,30 @@ pub enum Finish {
     Graphite,
     Pearl,
 }
+/// Completion is local. Older settings predate the welcome screen, so an
+/// upgrade keeps the camera as the first screen and still offers new tips.
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default)]
+pub struct Tips {
+    pub welcomed: bool,
+    pub shelf: bool,
+    pub studio: bool,
+    pub swipe: bool,
+}
+impl Tips {
+    pub fn returning() -> Self {
+        Self {
+            welcomed: true,
+            ..Self::default()
+        }
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct Settings {
+    #[serde(default = "Tips::returning")]
+    pub tips: Tips,
     pub mode: Mode,
     pub active: usize,
     pub active_code: Option<String>,
@@ -40,6 +61,7 @@ pub struct Settings {
     pub quality: u8,
     pub aspect: Aspect,
     pub haptics: bool,
+    pub sounds: bool,
     pub motion: bool,
     pub icon_set: bool,
     pub roll_number: u32,
@@ -47,6 +69,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
+            tips: Tips::default(),
             mode: Mode::Film,
             active: 0,
             active_code: None,
@@ -57,6 +80,7 @@ impl Default for Settings {
             quality: 94,
             aspect: Aspect::Sensor,
             haptics: true,
+            sounds: true,
             motion: true,
             icon_set: false,
             roll_number: 1,
@@ -87,7 +111,7 @@ impl Shot {
     }
     pub fn label(&self) -> &str {
         if self.mode == Mode::Clean {
-            "Clean"
+            self.mode.label()
         } else if self.source.is_some() && self.film.code == "JPG" {
             "Edited copy"
         } else {

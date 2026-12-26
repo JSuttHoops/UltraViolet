@@ -17,6 +17,7 @@ use common::{chart, temp};
 fn ready(store: &Store) -> App {
     let mut a = App::open(store.clone());
     a.reduced = true;
+    a.act(A::Begin);
     feed(&mut a);
     a
 }
@@ -168,7 +169,7 @@ fn duplicate_names_never_overwrite_the_shelf() {
     a.act(A::Films);
     a.act(A::Maker);
     a.act(A::DesignRoll);
-    for s in [" clean ", "SOLSTICE 200"] {
+    for s in [" clean ", "Unprocessed", "SOLSTICE 200"] {
         name(&mut a, s);
         a.act(A::SaveFilm);
         assert_eq!(a.page(), Page::Canister);

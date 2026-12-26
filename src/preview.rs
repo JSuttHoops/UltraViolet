@@ -32,6 +32,15 @@ pub fn run() -> io::Result<()> {
     let mut a = App::open(Store(dir));
     let mut ui = Ui::new();
     a.reduced = true;
+    capture(&mut ui, &a, out, "welcome")?;
+    a.act(A::TurnRoll(1));
+    a.act(A::SetMode(Mode::Both));
+    capture(&mut ui, &a, out, "welcome-both")?;
+    a.act(A::TurnRoll(-1));
+    a.act(A::SetMode(Mode::Clean));
+    capture(&mut ui, &a, out, "welcome-unprocessed")?;
+    a.act(A::SetMode(Mode::Film));
+    a.act(A::Begin);
     let mut lead = None;
     for (index, path) in args[1..].iter().enumerate() {
         let photo = Photo::decode(&fs::read(path)?, 1800)?;
@@ -56,6 +65,8 @@ pub fn run() -> io::Result<()> {
         let im = Arc::new(p);
         a.feed(Frame::Rgb(im.clone()), im.clone());
         if lead.is_none() {
+            capture(&mut ui, &a, out, "camera-tip")?;
+            a.tick(5000);
             lead = Some(im.clone());
         }
         a.settings.finish = Finish::Graphite;
@@ -76,8 +87,14 @@ pub fn run() -> io::Result<()> {
     a.quick = true;
     capture(&mut ui, &a, out, "exposure")?;
     a.act(A::Films);
+    capture(&mut ui, &a, out, "shelf-tour")?;
+    a.act(A::TipNext);
+    capture(&mut ui, &a, out, "shelf-create")?;
+    a.act(A::TipNext);
     capture(&mut ui, &a, out, "shelf")?;
     a.act(A::NewFilm);
+    capture(&mut ui, &a, out, "studio-tour")?;
+    a.act(A::TipNext);
     // Reuse a recipe made on the emulator for repeatable desktop examples.
     // The captures always run through the production grade and UI.
     let s = a.studio.as_mut().unwrap();

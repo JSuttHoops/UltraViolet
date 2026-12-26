@@ -87,8 +87,8 @@ impl Body {
             if white { 0xff101011 } else { 0xff070707 },
         );
         d.outline(r.inside(5), 51, 1, 0x24000000);
-        key(d, SHUTTER, white, None, false);
-        key(d, FLIP, white, Some(Icon::Flip), false);
+        key(d, SHUTTER, white, None, 0.);
+        key(d, FLIP, white, Some(Icon::Flip), 0.);
         d.shadow(
             PLAY.moved(0, 7),
             33,
@@ -205,7 +205,10 @@ fn make_grain(pebbled: bool) -> Vec<i8> {
         .collect()
 }
 
-pub fn key(d: &mut Draw, r: R, pearl: bool, icon: Option<Icon>, down: bool) {
+// The chassis, index and outer shadow stay still. The cap travels inside
+// the machined well and reveals more of its shaded upper wall.
+pub(crate) fn key(d: &mut Draw, r: R, pearl: bool, icon: Option<Icon>, depth: f32) {
+    let press = depth.clamp(0., 1.);
     let shutter = icon.is_none();
     let rad = r.3 / 2;
     let (edge, lip, top, bottom) = if pearl {
@@ -213,7 +216,7 @@ pub fn key(d: &mut Draw, r: R, pearl: bool, icon: Option<Icon>, down: bool) {
     } else {
         (0xff050506, 0xff414142, 0xff49494b, 0xff19191b)
     };
-    if !down {
+    if depth == 0. {
         d.shadow(
             r.moved(0, if shutter { 14 } else { 9 }),
             rad,
@@ -231,34 +234,42 @@ pub fn key(d: &mut Draw, r: R, pearl: bool, icon: Option<Icon>, down: bool) {
     d.grad(
         r.inside(3),
         rad - 3,
-        edge,
+        lerp(edge, if pearl { 0xff625e6b } else { BLACK }, press),
         if pearl { 0xffc0c0bf } else { 0xff09090a },
     );
-    let inset = if shutter { 10 } else { 6 };
-    let face = r.inside(inset + if down { 3 } else { 0 });
+    let (inset, travel) = if shutter {
+        (
+            10 + (depth * 12.).round() as i32,
+            (depth * 9.).round() as i32,
+        )
+    } else {
+        (6 + (depth * 3.).round() as i32, 0)
+    };
+    let face = r.inside(inset).moved(0, travel);
     let rad = face.3 / 2;
     let (a, b) = if shutter {
         (bottom, top)
     } else {
         (top, bottom)
     };
-    let (a, b) = if down {
-        (lerp(a, BLACK, 0.18), lerp(b, BLACK, 0.1))
-    } else {
-        (a, b)
-    };
+    let a = lerp(a, BLACK, press * 0.22);
+    let b = lerp(b, BLACK, press * 0.12);
     d.grad(
         face.inside(-2),
         rad + 2,
-        if pearl { WHITE } else { 0xff58585a },
-        if pearl { 0xffd7d6d6 } else { 0xff18181a },
+        lerp(if pearl { WHITE } else { 0xff58585a }, BLACK, press * 0.36),
+        lerp(
+            if pearl { 0xffd7d6d6 } else { 0xff18181a },
+            WHITE,
+            press * 0.15,
+        ),
     );
     d.grad(face, rad, a, b);
     if let Some(i) = icon {
         d.icon(
             i,
             r.cx(),
-            r.cy() + if down { 2 } else { 0 },
+            r.cy() + (2. * press) as i32,
             if i == Icon::Gallery { 42 } else { 39 },
             if pearl { 0xff747476 } else { 0xffe2e2e3 },
         )
@@ -267,8 +278,8 @@ pub fn key(d: &mut Draw, r: R, pearl: bool, icon: Option<Icon>, down: bool) {
         d.outline(
             r.inside(4),
             r.3 / 2 - 4,
-            if down { 4 } else { 2 },
-            if down { c } else { alpha(c, 120) },
+            2 + (press * 2.).round() as i32,
+            alpha(c, 120 + (press * 135.) as u32),
         );
         // A radial shutter index, with one enamel violet inlay.
         for i in -9..=9 {
@@ -293,9 +304,9 @@ pub fn key(d: &mut Draw, r: R, pearl: bool, icon: Option<Icon>, down: bool) {
                 },
             );
         }
-        d.round(R::mid(r.cx(), r.1 + 26, 26, 6), 3, alpha(c, 200));
-        if down {
-            d.circle(r.cx(), r.cy(), rad, 0x24b393fa)
+        d.round(R::mid(face.cx(), face.1 + 16, 26, 6), 3, alpha(c, 200));
+        if press > 0. {
+            d.round(face, rad, alpha(0xffb393fa, (press * 28.) as u32))
         }
     }
 }
