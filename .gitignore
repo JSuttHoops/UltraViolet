@@ -1,0 +1,10 @@
+/build/
+/target/
+*.pyc
+__pycache__/
+*.elf
+*.vbdl
+/captures/
+/photos/
+.violet/
+.DS_Store

@@ -1,0 +1,20 @@
+# Working on UltraViolet
+
+This repository is the native VioletOS app `ultraviolet`. Keep that ID stable so an upgrade finds the existing roll. Use the [README](README.md) commands from the Windows development workspace. The ARM64 build uses the SDK pinned in `tools/prepare.py`. Change app code here and leave the cached OS checkout alone.
+
+## Code map
+
+- `src/device.rs` owns camera permission, input, the system keyboard and foreground lifetime. Release the camera when the finder closes.
+- `src/sensor.rs` handles camera packets. `src/image.rs` owns framing and JPEG conversion. Keep creative processing out of both.
+- `src/film.rs` and `src/effects.rs` develop a frame. A recipe contains data and one optional effect. Preserve existing codes and supply compatible defaults for new fields.
+- `src/studio.rs`, `src/control.rs` and `src/ui/scale.rs` share the slider ranges, touch mapping and drawing. Use the same recipe in previews and exports.
+- `src/store.rs` writes JPEGs before committing their album entry. Keep pairs together. `src/app/photos.rs` loads photos on one worker and discards canceled requests.
+- `src/preview.rs` runs the real UI against local JPEGs on a desktop. Its inputs and outputs stay out of the device build.
+
+## Before handing off
+
+Run the Rust and Python tests, build the ARM64 executable and exercise the changed path in the emulator. After dependency changes, review licenses, regenerate `THIRD_PARTY.txt` with `python apps/ultraviolet/tools/notices.py` and run the same command with `--check`.
+
+For a camera or editor change, verify Clean, Film and Both, compare the original bytes after saving a copy, and reopen a custom film after restarting. For a UI change, inspect the 720 × 1600 capture with the system status bar visible. Distinguish emulator observations from physical phone tests.
+
+Keep this repository private. Never commit photos, captures, emulator state, SDK copies, executables or local credentials. Use synthetic frames or test images in a disposable profile for destructive checks.

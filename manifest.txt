@@ -1,0 +1,2 @@
+caps: camera
+why: Use the viewfinder and save photos in your private library on this device.
